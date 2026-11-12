@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { books, type Book } from './books'
+import logo from './assets/logo-bjm.png'
 
 const categories = [
   'Arqueología',
@@ -9,15 +10,6 @@ const categories = [
   'Arquitectura',
   'Historia',
 ]
-
-const categoryCode: Record<string, string> = {
-  Arqueología: 'ARQ',
-  Antropología: 'ANT',
-  Arqueoastronomía: 'ARA',
-  Astronomía: 'AST',
-  Arquitectura: 'AQT',
-  Historia: 'HIS',
-}
 
 function ArrowIcon({ open = false }: { open?: boolean }) {
   return (
@@ -48,6 +40,98 @@ function CloseIcon() {
   )
 }
 
+function BookInquiry({
+  sentTo,
+  onSend,
+}: {
+  sentTo?: string
+  onSend: (email: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [email, setEmail] = useState('')
+  const [error, setError] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus()
+  }, [open])
+
+  if (sentTo) {
+    return (
+      <>
+        <div className="button-row">
+          <button className="btn btn--solid btn--lg" disabled type="button">
+            Consulta enviada
+          </button>
+        </div>
+        <p className="availability" role="status">
+          <span className="status-dot" />
+          Te responderemos a {sentTo}
+        </p>
+      </>
+    )
+  }
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    const value = email.trim()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+      setError('Ingresa un correo electrónico válido.')
+      inputRef.current?.focus()
+      return
+    }
+    onSend(value)
+  }
+
+  return (
+    <>
+      {open ? (
+        <form className="inquiry-form" noValidate onSubmit={submit}>
+          <input
+            aria-describedby={error ? 'inquiry-error' : undefined}
+            aria-invalid={Boolean(error)}
+            aria-label="Tu correo electrónico"
+            autoComplete="email"
+            className="inquiry-input"
+            onChange={(event) => {
+              setEmail(event.target.value)
+              setError('')
+            }}
+            placeholder="tu@correo.com"
+            ref={inputRef}
+            type="email"
+            value={email}
+          />
+          <button className="btn btn--solid btn--lg" type="submit">
+            Enviar
+          </button>
+        </form>
+      ) : (
+        <div className="button-row">
+          <button
+            aria-expanded="false"
+            className="btn btn--solid btn--lg"
+            onClick={() => setOpen(true)}
+            type="button"
+          >
+            Consultar disponibilidad
+          </button>
+        </div>
+      )}
+      {error ? (
+        <p className="inquiry-error" id="inquiry-error" role="alert">
+          {error}
+        </p>
+      ) : (
+        <p className="availability">
+          <span className="status-dot" />
+          Disponible para consulta
+        </p>
+      )}
+    </>
+  )
+}
+
 function BookCover({
   book,
   large = false,
@@ -60,15 +144,10 @@ function BookCover({
   return (
     <div
       className={`book-cover cover--${variant}${large ? ' book-cover--large' : ''}`}
+      aria-hidden="true"
       data-category={book.category}
     >
-      <span className="cover-code">{categoryCode[book.category]}</span>
       <span className="cover-shape" />
-      <div className="cover-copy">
-        <strong>{book.title}</strong>
-        <span>{book.author}</span>
-      </div>
-      <span className="cover-library">Biblioteca Juan Mouat</span>
     </div>
   )
 }
@@ -80,7 +159,7 @@ export default function App() {
   const [pendingCategory, setPendingCategory] = useState<string | null>(null)
   const [selectedBook, setSelectedBook] = useState<Book | null>(null)
   const [query, setQuery] = useState('')
-  const [reserved, setReserved] = useState<number[]>([])
+  const [inquiries, setInquiries] = useState<Record<number, string>>({})
   const [showAbout, setShowAbout] = useState(false)
 
   const term = query.trim().toLocaleLowerCase('es')
@@ -153,14 +232,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const toggleReservation = (id: number) => {
-    setReserved((current) =>
-      current.includes(id)
-        ? current.filter((bookId) => bookId !== id)
-        : [...current, id],
-    )
-  }
-
   return (
     <div
       className={
@@ -169,11 +240,11 @@ export default function App() {
     >
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">JM</span>
-          <div>
-            <strong>Juan Mouat</strong>
-            <span>Biblioteca</span>
-          </div>
+          <img
+            className="brand-logo"
+            src={logo}
+            alt="Biblioteca Juan Mouat – Wanglen ñi Trawun"
+          />
         </div>
 
         <nav className="category-list" aria-label="Categorías bibliográficas">
@@ -252,6 +323,7 @@ export default function App() {
                       <div className="list-pagination">
                         <button
                           aria-label={`Página anterior de ${category}`}
+                          className="btn btn--solid btn--sm btn--icon"
                           disabled={currentPage === 0}
                           onClick={() =>
                             setCategoryPages((current) => ({
@@ -268,6 +340,7 @@ export default function App() {
                         </span>
                         <button
                           aria-label={`Página siguiente de ${category}`}
+                          className="btn btn--solid btn--sm btn--icon"
                           disabled={currentPage === pageCount - 1}
                           onClick={() =>
                             setCategoryPages((current) => ({
@@ -305,21 +378,16 @@ export default function App() {
               />
             </label>
           </div>
-          <button
-            className="about-nav-button"
-            onClick={() => setShowAbout(true)}
-            type="button"
-          >
+          <a className="btn btn--solid btn--md about-nav-button" href="#">
             Sobre la biblioteca
-            <span aria-hidden="true">↗</span>
-          </button>
+          </a>
         </header>
 
         {selectedBook ? (
           <section className="book-detail" aria-live="polite">
             <div className="detail-cover-wrap">
               <button
-                className="detail-back"
+                className="btn btn--outline btn--sm detail-back"
                 onClick={() => setSelectedBook(null)}
                 type="button"
               >
@@ -357,29 +425,16 @@ export default function App() {
                   </div>
                 </dl>
 
-                <div className="button-row">
-                  <button
-                    className="button button--primary"
-                    onClick={() => toggleReservation(selectedBook.id)}
-                    type="button"
-                  >
-                    {reserved.includes(selectedBook.id)
-                      ? 'Reserva realizada'
-                      : 'Reservar'}
-                  </button>
-                </div>
-                <p className="availability">
-                  <span
-                    className={
-                      reserved.includes(selectedBook.id)
-                        ? 'status-dot status-dot--reserved'
-                        : 'status-dot'
-                    }
-                  />
-                  {reserved.includes(selectedBook.id)
-                    ? 'Este documento está reservado'
-                    : 'Disponible para consulta'}
-                </p>
+                <BookInquiry
+                  key={selectedBook.id}
+                  onSend={(email) =>
+                    setInquiries((current) => ({
+                      ...current,
+                      [selectedBook.id]: email,
+                    }))
+                  }
+                  sentTo={inquiries[selectedBook.id]}
+                />
               </div>
             </div>
           </section>
@@ -427,7 +482,11 @@ export default function App() {
               <div className="empty-state">
                 <span>Sin resultados</span>
                 <h2>No encontramos ese título.</h2>
-                <button onClick={() => setQuery('')} type="button">
+                <button
+                  className="btn btn--outline btn--md"
+                  onClick={() => setQuery('')}
+                  type="button"
+                >
                   Limpiar búsqueda
                 </button>
               </div>
@@ -446,7 +505,7 @@ export default function App() {
           <div className="about-modal">
             <button
               aria-label="Cerrar"
-              className="modal-close"
+              className="btn btn--outline btn--sm btn--icon modal-close"
               onClick={() => setShowAbout(false)}
               type="button"
             >
@@ -470,7 +529,7 @@ export default function App() {
               </div>
             </div>
             <button
-              className="button button--primary"
+              className="btn btn--solid btn--md"
               onClick={() => setShowAbout(false)}
               type="button"
             >

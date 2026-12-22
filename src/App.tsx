@@ -2,6 +2,18 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { books, type Book } from './books'
 import logo from './assets/logo-bjm.png'
 
+// Portadas: src/assets/covers/<id del libro>.jpg. Sin archivo, se usa el placeholder.
+const coverFiles = import.meta.glob<string>('./assets/covers/*.{jpg,jpeg,png,webp}', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+const covers: Record<number, string> = {}
+for (const [path, url] of Object.entries(coverFiles)) {
+  const id = Number(path.split('/').pop()?.split('.')[0])
+  if (Number.isInteger(id)) covers[id] = url
+}
+
 const categories = [
   'Arqueología',
   'Antropología',
@@ -140,14 +152,30 @@ function BookCover({
   large?: boolean
 }) {
   const variant = (book.id % 4) + 1
+  const [failed, setFailed] = useState(false)
+  const src = failed ? undefined : covers[book.id]
 
   return (
     <div
-      className={`book-cover cover--${variant}${large ? ' book-cover--large' : ''}`}
+      className={`book-cover cover--${variant}${large ? ' book-cover--large' : ''}${src ? ' book-cover--photo' : ''}`}
       aria-hidden="true"
       data-category={book.category}
     >
-      <span className="cover-shape" />
+      {src ? (
+        <>
+          <span className="cover-fill" style={{ backgroundImage: `url("${src}")` }} />
+          <img
+            alt=""
+            className="cover-img"
+            decoding="async"
+            loading="lazy"
+            onError={() => setFailed(true)}
+            src={src}
+          />
+        </>
+      ) : (
+        <span className="cover-shape" />
+      )}
     </div>
   )
 }

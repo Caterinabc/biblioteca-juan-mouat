@@ -34,6 +34,7 @@ var ESQUEMA = {
   Reservas: [
     ['id', 'num'], ['numero_libro', 'num'], ['correo', 'txt'], ['nombre', 'txt'],
     ['fecha_reserva', 'fechahora'], ['retirar_hasta', 'fecha'], ['estado', 'txt'],
+    ['confirmacion_enviada', 'txt'],
   ],
   Consultas: [
     ['id', 'num'], ['numero_libro', 'num'], ['correo', 'txt'],
@@ -54,17 +55,26 @@ var FORMATOS = {
 // Listas desplegables (validación de datos) por pestaña y columna.
 var LISTAS = {
   Personas: { quiere_avisos: ['si', 'no'] },
-  Reservas: { estado: ['pendiente', 'retirada', 'cancelada'] },
-  Consultas: { estado: ['pendiente', 'respondida'] },
+  Reservas: { estado: ['pendiente', 'retirada', 'cancelada'], confirmacion_enviada: ['si', 'no'] },
+  Consultas: { estado: ['pendiente', 'avisada'] },
   Libros: { anunciado: ['si', 'no'] },
 };
 
+// Marcadores de datos que faltan. Se muestran tal cual para que se note que faltan.
+var MARCADOR_DIRECCION = '[DIRECCIÓN PENDIENTE]';
+var MARCADOR_MAPS = '[ENLACE A MAPS PENDIENTE]';
+
+// Dominios de correo personal: sirven para avisar que el correo es provisional.
+var DOMINIOS_PERSONALES = ['gmail.com', 'googlemail.com', 'hotmail.com', 'outlook.com', 'live.com', 'yahoo.com', 'icloud.com'];
+
 // Claves de la pestaña Config: [clave, valor por defecto, ayuda].
 var CONFIG_BASE = [
-  ['dias_prestamo', 30, 'Días de préstamo al registrar una salida.'],
+  ['dias_prestamo', 30, 'Días de préstamo al registrar un préstamo.'],
   ['dias_retiro', 5, 'Días que tiene una persona para retirar su reserva.'],
-  ['correo_avisos', '', 'Correo que recibe los avisos de reservas y consultas, y el resumen diario.'],
+  ['correo_avisos', '', 'Recibe las reservas y consultas, y es el correo de respuesta de los correos a lectores. Correo provisional: cámbialo antes de publicar si es personal.'],
   ['url_catalogo', 'https://caterinabc.github.io/biblioteca-juan-mouat/', 'Dirección del catálogo público (se usa en los correos).'],
+  ['direccion', MARCADOR_DIRECCION, 'Dirección para retirar y devolver libros. Se muestra en el sitio y en el correo de reserva.'],
+  ['enlace_maps', MARCADOR_MAPS, 'Enlace de Google Maps de la dirección.'],
   ['ultimo_numero_libro', 0, 'Lo mantiene el sistema. No lo bajes: los números de libro nunca se reutilizan.'],
 ];
 
@@ -86,6 +96,13 @@ function esCorreo(v) {
   var s = normalizarCorreo(v);
   // Debe empezar con letra o número: así nunca empieza con = + - @ (fórmulas).
   return s.length <= 254 && /^[a-z0-9][^\s@]*@[^\s@]+\.[^\s@]+$/.test(s);
+}
+
+/** True si el correo es de un dominio personal (gmail, hotmail...), con o sin "+etiqueta". */
+function esCorreoPersonal(v) {
+  var s = normalizarCorreo(v);
+  var d = s.slice(s.lastIndexOf('@') + 1);
+  return s.indexOf('@') > 0 && DOMINIOS_PERSONALES.indexOf(d) !== -1;
 }
 
 /** Evita que un texto se ejecute como fórmula al abrirlo en la planilla o exportarlo. */
@@ -157,4 +174,13 @@ function diasEntre(aIso, bIso) {
 function isoADate(iso) {
   var p = iso.split('-');
   return new Date(+p[0], +p[1] - 1, +p[2]);
+}
+
+var MESES_ = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** '2026-03-05' -> '5 de marzo'. */
+function fechaLarga(iso) {
+  var p = String(iso || '').split('-');
+  if (p.length !== 3) return '';
+  return +p[2] + ' de ' + MESES_[+p[1] - 1];
 }

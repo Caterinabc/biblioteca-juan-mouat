@@ -35,7 +35,7 @@ test('instalar crea las 7 pestañas con sus columnas', () => {
     Libros: ['numero', 'titulo', 'autor', 'categoria', 'editorial', 'anio', 'tipo', 'isbn', 'anunciado'],
     Personas: ['correo', 'nombre', 'telefono', 'quiere_avisos'],
     Prestamos: ['id', 'numero_libro', 'correo', 'fecha_salida', 'fecha_devolucion', 'fecha_devuelto', 'ultimo_recordatorio'],
-    Reservas: ['id', 'numero_libro', 'correo', 'nombre', 'fecha_reserva', 'retirar_hasta', 'estado'],
+    Reservas: ['id', 'numero_libro', 'correo', 'nombre', 'fecha_reserva', 'retirar_hasta', 'estado', 'confirmacion_enviada'],
     Consultas: ['id', 'numero_libro', 'correo', 'fecha', 'estado'],
     Historial: ['fecha', 'quien', 'accion'],
   }
@@ -43,7 +43,7 @@ test('instalar crea las 7 pestañas con sus columnas', () => {
     assert.deepEqual(e.ss.getSheetByName(nombre).filas()[0], cols, nombre)
   }
   const cfg = tabla(e, 'Config').map((f) => f.clave)
-  assert.deepEqual(cfg, ['dias_prestamo', 'dias_retiro', 'correo_avisos', 'url_catalogo', 'ultimo_numero_libro'])
+  assert.deepEqual(cfg, ['dias_prestamo', 'dias_retiro', 'correo_avisos', 'url_catalogo', 'direccion', 'enlace_maps', 'ultimo_numero_libro'])
   assert.equal(e.ss.zona, 'America/Santiago')
 })
 
@@ -162,6 +162,34 @@ test('fechas: ISO, formato chileno y suma de días sin depender de la zona', () 
   // 2026-12-27 03:00 UTC sigue siendo 27 en Santiago (UTC-3 en verano), 2026-12-28 02:00 UTC es 27.
   e.sandbox.__d = new Date('2026-12-28T02:00:00Z')
   assert.equal(r('aISO(__d)'), '2026-12-27')
+})
+
+test('Config trae los marcadores pendientes y la advertencia del correo provisional', () => {
+  const e = entorno()
+  e.ejecutar('instalar()')
+  const cfg = Object.fromEntries(tabla(e, 'Config').map((f) => [f.clave, f]))
+  assert.equal(cfg.direccion.valor, '[DIRECCIÓN PENDIENTE]')
+  assert.equal(cfg.enlace_maps.valor, '[ENLACE A MAPS PENDIENTE]')
+  assert.match(cfg.correo_avisos.ayuda, /Correo provisional: cámbialo antes de publicar/)
+  assert.equal(cfg.dias_prestamo.valor, 30)
+  assert.equal(cfg.dias_retiro.valor, 5)
+})
+
+test('la lista de espera usa los estados pendiente y avisada', () => {
+  const e = entorno()
+  e.ejecutar('instalar()')
+  const hoja = e.ss.getSheetByName('Consultas')
+  const col = hoja.filas()[0].indexOf('estado') + 1
+  assert.deepEqual([...hoja.validaciones.get(col).lista], ['pendiente', 'avisada'])
+})
+
+test('correos personales se reconocen, con o sin +etiqueta', () => {
+  const e = crearEntorno({ archivos: ARCHIVOS_PANEL })
+  const r = (js) => e.ejecutar(js)
+  assert.equal(r("esCorreoPersonal('ana+bjm@gmail.com')"), true)
+  assert.equal(r("esCorreoPersonal('ANA@Hotmail.com')"), true)
+  assert.equal(r("esCorreoPersonal('biblioteca@juanmouat.cl')"), false)
+  assert.equal(r("esCorreoPersonal('')"), false)
 })
 
 test('correos y textos seguros', () => {

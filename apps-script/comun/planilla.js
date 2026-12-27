@@ -75,3 +75,31 @@ function guardarConfig(ss, clave, valor) {
   hoja.getRange(fila._fila, col).setValue(valor);
   return true;
 }
+
+/**
+ * Agrega una fila al final de una pestaña, ubicando cada valor por el nombre de su columna.
+ * Una sola escritura. Los formatos (texto, fecha) vienen de las columnas ya preparadas por instalar().
+ * Devuelve el número de fila.
+ */
+function agregarFila(hoja, valores) {
+  var cols = indiceColumnas(hoja);
+  var ancho = hoja.getLastColumn();
+  var fila = Math.max(hoja.getLastRow(), 1) + 1;
+  if (fila > hoja.getMaxRows()) hoja.insertRowsAfter(hoja.getMaxRows(), 200);
+  var datos = [];
+  for (var i = 0; i < ancho; i++) datos.push('');
+  Object.keys(valores).forEach(function (nombre) {
+    if (cols[nombre]) datos[cols[nombre] - 1] = valores[nombre];
+  });
+  hoja.getRange(fila, 1, 1, ancho).setValues([datos]);
+  return fila;
+}
+
+function siguienteId(filas) {
+  var m = 0;
+  filas.forEach(function (f) {
+    var n = Number(f.id);
+    if (isFinite(n) && n > m) m = n;
+  });
+  return m + 1;
+}

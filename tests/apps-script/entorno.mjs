@@ -51,7 +51,8 @@ class Hoja {
     this.formulasInyectadas = 0
   }
   getName() { return this.nombre }
-  getMaxRows() { return 1000 }
+  getMaxRows() { return this.maxFilas ?? 1000 }
+  insertRowsAfter(_, n) { this.maxFilas = this.getMaxRows() + n }
   setFrozenRows() {}
   celda(f, c) { return this.celdas.has(`${f},${c}`) ? this.celdas.get(`${f},${c}`) : '' }
   poner(f, c, x) {
@@ -97,11 +98,12 @@ class Planilla {
   }
 }
 
-export function crearEntorno({ planillaId = 'PLANILLA_DE_PRUEBA', archivos } = {}) {
-  const ss = new Planilla()
+export function crearEntorno({ planillaId = 'PLANILLA_DE_PRUEBA', archivos, ss = new Planilla() } = {}) {
   const disparadores = []
-  const bloqueos = { tomados: 0, liberados: 0 }
+  const bloqueos = { tomados: 0, liberados: 0, ocupado: false }
   const correos = []
+  const cuota = { restante: 100, falla: false }
+  const cache = new Map()
 
   const sandbox = {
     console,
@@ -127,6 +129,7 @@ export function crearEntorno({ planillaId = 'PLANILLA_DE_PRUEBA', archivos } = {
     LockService: {
       getScriptLock: () => ({
         waitLock: () => { bloqueos.tomados++ },
+        tryLock: () => { if (bloqueos.ocupado) return false; bloqueos.tomados++; return true },
         releaseLock: () => { bloqueos.liberados++ },
       }),
     },
@@ -154,17 +157,39 @@ export function crearEntorno({ planillaId = 'PLANILLA_DE_PRUEBA', archivos } = {
       },
     },
     MailApp: {
-      getRemainingDailyQuota: () => 100,
-      sendEmail: (m) => { correos.push(m) },
+      getRemainingDailyQuota: () => cuota.restante,
+      sendEmail: (m) => {
+        if (cuota.falla) throw new Error('No se pudo enviar')
+        cuota.restante--
+        correos.push(m)
+      },
+    },
+    CacheService: {
+      getScriptCache: () => ({
+        get: (k) => (cache.has(k) ? cache.get(k) : null),
+        put: (k, v) => { cache.set(k, v) },
+      }),
+    },
+    ContentService: {
+      MimeType: { JSON: 'application/json' },
+      createTextOutput: (texto) => ({
+        texto,
+        tipo: null,
+        setMimeType(t) { this.tipo = t; return this },
+        getContent() { return this.texto },
+      }),
     },
   }
   vm.createContext(sandbox)
   for (const ruta of archivos) {
     vm.runInContext(readFileSync(join(raiz, ruta), 'utf8'), sandbox, { filename: ruta })
   }
-  return { ss, sandbox, disparadores, bloqueos, correos, ejecutar: (js) => vm.runInContext(js, sandbox) }
+  return { ss, sandbox, disparadores, bloqueos, correos, cuota, cache, ejecutar: (js) => vm.runInContext(js, sandbox) }
 }
 
-export const ARCHIVOS_PANEL = [
-  'comun/esquema.js', 'comun/planilla.js', 'panel/instalar.js', 'panel/numeros.js',
+const COMUN = [
+  'comun/esquema.js', 'comun/planilla.js', 'comun/disponibilidad.js', 'comun/correos.js',
 ]
+export const ARCHIVOS_PANEL = [...COMUN, 'panel/instalar.js', 'panel/numeros.js']
+export const ARCHIVOS_PUBLICO = [...COMUN, 'publico/api.js']
+export { Planilla }

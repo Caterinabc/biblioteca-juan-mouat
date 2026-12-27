@@ -5,6 +5,31 @@ import { RESPALDO, SIGNIFICADO_NOMBRE } from './config'
 import Disponibilidad, { EnlaceMaps, type EstadoCatalogo } from './Disponibilidad'
 import logo from './assets/logo-bjm.png'
 
+// Portadas: src/assets/covers/<titulo-del-libro>.jpg (ver coverKey). Se asignan por
+// titulo y no por numero, asi sobreviven a renumeraciones y las copias de un mismo
+// libro comparten imagen. Sin archivo, se usa el placeholder.
+const coverFiles = import.meta.glob<string>('./assets/covers/*.{jpg,jpeg,png,webp}', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+const covers: Record<string, string> = {}
+for (const [path, url] of Object.entries(coverFiles)) {
+  const key = path.split('/').pop()?.replace(/\.[^.]+$/, '')
+  if (key) covers[key] = url
+}
+
+function coverKey(title: string) {
+  return title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 120)
+}
+
+
 // Orden en que se muestran las categorías. Una categoría nueva en la planilla
 // aparece sola al final; una sin libros no se muestra.
 const ORDEN_CATEGORIAS = [
@@ -74,14 +99,30 @@ function BookCover({
   large?: boolean
 }) {
   const variant = (book.id % 4) + 1
+  const [failed, setFailed] = useState(false)
+  const src = failed ? undefined : covers[coverKey(book.title)]
 
   return (
     <div
-      className={`book-cover cover--${variant}${large ? ' book-cover--large' : ''}`}
+      className={`book-cover cover--${variant}${large ? ' book-cover--large' : ''}${src ? ' book-cover--photo' : ''}`}
       aria-hidden="true"
       data-category={book.category}
     >
-      <span className="cover-shape" />
+      {src ? (
+        <>
+          <span className="cover-fill" style={{ backgroundImage: `url("${src}")` }} />
+          <img
+            alt=""
+            className="cover-img"
+            decoding="async"
+            loading="lazy"
+            onError={() => setFailed(true)}
+            src={src}
+          />
+        </>
+      ) : (
+        <span className="cover-shape" />
+      )}
     </div>
   )
 }

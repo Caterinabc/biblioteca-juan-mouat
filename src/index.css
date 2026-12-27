@@ -451,6 +451,25 @@
   --cover-fg: #f2e9d9;
 }
 
+/* Portada con imagen: se ve completa (sin recortes) dentro del recuadro 0.68 y
+   el espacio sobrante se rellena con la misma imagen desenfocada. */
+.cover-fill {
+  position: absolute;
+  inset: -20%;
+  background-position: center;
+  background-size: cover;
+  filter: blur(30px) saturate(1.1);
+}
+
+.cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
 .cover-button:hover .book-cover {
   box-shadow: 0 23px 38px rgba(23, 44, 56, 0.22);
   transform: translateY(-6px);

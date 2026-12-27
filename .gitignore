@@ -1,2 +1,11 @@
 node_modules
 dist
+
+# Credenciales y archivos locales de clasp (nunca se suben)
+.clasprc.json
+.clasp.json
+credentials.json
+client_secret*.json
+*.pem
+.env
+.env.*

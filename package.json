@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "apps:sync": "node scripts/sync-apps-script.mjs",
+    "test:apps": "node scripts/sync-apps-script.mjs --check && node --test tests/apps-script/*.test.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

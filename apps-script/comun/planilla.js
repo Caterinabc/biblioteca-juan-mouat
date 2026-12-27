@@ -1,0 +1,77 @@
+/**
+ * Acceso a la planilla. Fuente única: apps-script/comun/.
+ * El ID de la planilla NO está en el código: vive en las propiedades del
+ * proyecto (Configuración del proyecto > Propiedades de la secuencia de comandos).
+ */
+
+function abrirPlanilla() {
+  var id = PropertiesService.getScriptProperties().getProperty('PLANILLA_ID');
+  if (!id) {
+    throw new Error(
+      'Falta la propiedad PLANILLA_ID. Agrégala en Configuración del proyecto, ' +
+      'Propiedades de la secuencia de comandos.'
+    );
+  }
+  return SpreadsheetApp.openById(id);
+}
+
+/** Mapa nombre de columna -> número de columna (desde 1) según la fila 1. */
+function indiceColumnas(hoja) {
+  var n = hoja.getLastColumn();
+  var mapa = {};
+  if (n < 1) return mapa;
+  var enc = hoja.getRange(1, 1, 1, n).getValues()[0];
+  for (var i = 0; i < enc.length; i++) {
+    var nombre = String(enc[i]).trim();
+    if (nombre && !(nombre in mapa)) mapa[nombre] = i + 1;
+  }
+  return mapa;
+}
+
+/** Lee una pestaña como lista de objetos. Cada objeto trae _fila (número de fila real). */
+function leerTabla(hoja) {
+  var ultima = hoja.getLastRow();
+  var cols = hoja.getLastColumn();
+  if (ultima < 2 || cols < 1) return [];
+  var datos = hoja.getRange(1, 1, ultima, cols).getValues();
+  var enc = datos[0].map(function (c) { return String(c).trim(); });
+  var filas = [];
+  for (var r = 1; r < datos.length; r++) {
+    var fila = datos[r];
+    var vacia = true;
+    for (var c = 0; c < fila.length; c++) {
+      if (fila[c] !== '' && fila[c] !== null) { vacia = false; break; }
+    }
+    if (vacia) continue;
+    var o = { _fila: r + 1 };
+    for (var k = 0; k < enc.length; k++) {
+      if (enc[k]) o[enc[k]] = fila[k];
+    }
+    filas.push(o);
+  }
+  return filas;
+}
+
+/** Config como objeto { clave: valor }. */
+function leerConfig(ss) {
+  var hoja = (ss || abrirPlanilla()).getSheetByName(PESTANAS.CONFIG);
+  var cfg = {};
+  if (!hoja) return cfg;
+  leerTabla(hoja).forEach(function (f) { cfg[String(f.clave).trim()] = f.valor; });
+  return cfg;
+}
+
+function configNumero(cfg, clave, porDefecto) {
+  var n = Number(cfg[clave]);
+  return isFinite(n) && n > 0 ? Math.floor(n) : porDefecto;
+}
+
+/** Cambia el valor de una clave de Config. Devuelve true si existía. */
+function guardarConfig(ss, clave, valor) {
+  var hoja = ss.getSheetByName(PESTANAS.CONFIG);
+  var fila = leerTabla(hoja).filter(function (f) { return String(f.clave).trim() === clave; })[0];
+  if (!fila) return false;
+  var col = indiceColumnas(hoja).valor;
+  hoja.getRange(fila._fila, col).setValue(valor);
+  return true;
+}

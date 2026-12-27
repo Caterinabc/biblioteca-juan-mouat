@@ -1190,3 +1190,100 @@
     font-size: 16px;
   }
 }
+
+/* Disponibilidad, reserva y aviso */
+.status-dot--off {
+  background: #b0a79b;
+}
+
+.status-dot--wait {
+  background: #c9c2b8;
+}
+
+.inquiry-form--stack {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inquiry-form--stack .inquiry-input {
+  min-height: 48px;
+  border-right: 1px solid var(--ink);
+}
+
+.trap-field {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.availability-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.text-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.confirmation {
+  padding: 18px 20px;
+  border: 1px solid var(--ink);
+}
+
+.confirmation-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.confirmation .availability-address {
+  margin-top: 12px;
+}
+
+.empty-state h2.empty-state__text {
+  max-width: 28ch;
+  margin-inline: auto;
+  font-size: 28px;
+  line-height: 1.25;
+}
+
+.about-address,
+.about-meaning {
+  margin: 14px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.about-address a {
+  margin-left: 10px;
+}
+
+.status-dot {
+  flex-shrink: 0;
+}
+
+.availability--above {
+  align-items: flex-start;
+  margin: 0 0 14px;
+  line-height: 1.4;
+}
+
+.availability--above .status-dot {
+  margin-top: 7px;
+}

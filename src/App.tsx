@@ -1,15 +1,41 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { books, type Book } from './books'
+import { books as librosRespaldo, type Book } from './books'
+import { cargarCatalogo, type Ajustes } from './api'
+import { RESPALDO, SIGNIFICADO_NOMBRE } from './config'
+import Disponibilidad, { EnlaceMaps, type EstadoCatalogo } from './Disponibilidad'
 import logo from './assets/logo-bjm.png'
 
-const categories = [
+// Orden en que se muestran las categorías. Una categoría nueva en la planilla
+// aparece sola al final; una sin libros no se muestra.
+const ORDEN_CATEGORIAS = [
   'Arqueología',
   'Antropología',
   'Arqueoastronomía',
   'Astronomía',
   'Arquitectura',
   'Historia',
+  'Medioambiente',
+  'Literatura',
+  'Miscelánea',
 ]
+
+const AJUSTES_RESPALDO: Ajustes = {
+  diasRetiro: RESPALDO.diasRetiro,
+  diasPrestamo: RESPALDO.diasPrestamo,
+  direccion: RESPALDO.direccion,
+  enlaceMaps: RESPALDO.enlaceMaps,
+}
+
+/** ISSN en revistas, ISBN en libros. El valor va sin repetir la sigla. */
+function datoIsbn(book: Book): { etiqueta: string; valor: string } | null {
+  const crudo = (book.isbn || '').trim()
+  if (!crudo) return null
+  const esIssn = /^issn/i.test(crudo) || /revista/i.test(book.type || '')
+  return {
+    etiqueta: esIssn ? 'ISSN' : 'ISBN',
+    valor: crudo.replace(/^(isbn|issn)[\s:]*/i, ''),
+  }
+}
 
 function ArrowIcon({ open = false }: { open?: boolean }) {
   return (
@@ -40,98 +66,6 @@ function CloseIcon() {
   )
 }
 
-function BookInquiry({
-  sentTo,
-  onSend,
-}: {
-  sentTo?: string
-  onSend: (email: string) => void
-}) {
-  const [open, setOpen] = useState(false)
-  const [email, setEmail] = useState('')
-  const [error, setError] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    if (open) inputRef.current?.focus()
-  }, [open])
-
-  if (sentTo) {
-    return (
-      <>
-        <div className="button-row">
-          <button className="btn btn--solid btn--lg" disabled type="button">
-            Consulta enviada
-          </button>
-        </div>
-        <p className="availability" role="status">
-          <span className="status-dot" />
-          Te responderemos a {sentTo}
-        </p>
-      </>
-    )
-  }
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    const value = email.trim()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      setError('Ingresa un correo electrónico válido.')
-      inputRef.current?.focus()
-      return
-    }
-    onSend(value)
-  }
-
-  return (
-    <>
-      {open ? (
-        <form className="inquiry-form" noValidate onSubmit={submit}>
-          <input
-            aria-describedby={error ? 'inquiry-error' : undefined}
-            aria-invalid={Boolean(error)}
-            aria-label="Tu correo electrónico"
-            autoComplete="email"
-            className="inquiry-input"
-            onChange={(event) => {
-              setEmail(event.target.value)
-              setError('')
-            }}
-            placeholder="tu@correo.com"
-            ref={inputRef}
-            type="email"
-            value={email}
-          />
-          <button className="btn btn--solid btn--lg" type="submit">
-            Enviar
-          </button>
-        </form>
-      ) : (
-        <div className="button-row">
-          <button
-            aria-expanded="false"
-            className="btn btn--solid btn--lg"
-            onClick={() => setOpen(true)}
-            type="button"
-          >
-            Consultar disponibilidad
-          </button>
-        </div>
-      )}
-      {error ? (
-        <p className="inquiry-error" id="inquiry-error" role="alert">
-          {error}
-        </p>
-      ) : (
-        <p className="availability">
-          <span className="status-dot" />
-          Disponible para consulta
-        </p>
-      )}
-    </>
-  )
-}
-
 function BookCover({
   book,
   large = false,
@@ -153,14 +87,49 @@ function BookCover({
 }
 
 export default function App() {
+  const [books, setBooks] = useState<Book[]>(librosRespaldo)
+  const [estado, setEstado] = useState<EstadoCatalogo>('cargando')
+  const [ajustes, setAjustes] = useState<Ajustes>(AJUSTES_RESPALDO)
   const [openCategory, setOpenCategory] = useState<string | null>(null)
-  const [activeCategory, setActiveCategory] = useState(categories[0])
   const [categoryPages, setCategoryPages] = useState<Record<string, number>>({})
   const [pendingCategory, setPendingCategory] = useState<string | null>(null)
-  const [selectedBook, setSelectedBook] = useState<Book | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
   const [query, setQuery] = useState('')
-  const [inquiries, setInquiries] = useState<Record<number, string>>({})
   const [showAbout, setShowAbout] = useState(false)
+
+  const categories = [
+    ...ORDEN_CATEGORIAS,
+    ...Array.from(new Set(books.map((book) => book.category))).filter(
+      (nombre) => nombre && !ORDEN_CATEGORIAS.includes(nombre),
+    ),
+  ].filter((nombre) => books.some((book) => book.category === nombre))
+  const [activeCategory, setActiveCategory] = useState(ORDEN_CATEGORIAS[0])
+  const selectedBook = books.find((book) => book.id === selectedId) ?? null
+
+  const actualizarCatalogo = async () => {
+    try {
+      const catalogo = await cargarCatalogo()
+      setBooks(catalogo.libros)
+      setAjustes(catalogo.ajustes)
+      setEstado('listo')
+    } catch {
+      // Se reintentó una vez dentro de cargarCatalogo. Si ya había datos buenos, se conservan.
+      setEstado((actual) => (actual === 'listo' ? 'listo' : 'error'))
+    }
+  }
+
+  useEffect(() => {
+    void actualizarCatalogo()
+  }, [])
+
+  useEffect(() => {
+    if (!showAbout) return
+    const cerrar = (evento: KeyboardEvent) => {
+      if (evento.key === 'Escape') setShowAbout(false)
+    }
+    window.addEventListener('keydown', cerrar)
+    return () => window.removeEventListener('keydown', cerrar)
+  }, [showAbout])
 
   const term = query.trim().toLocaleLowerCase('es')
   const visibleBooks = books.filter(
@@ -190,7 +159,7 @@ export default function App() {
             current = section
           }
         })
-        setActiveCategory(current.dataset.categorySection || categories[0])
+        setActiveCategory(current.dataset.categorySection || ORDEN_CATEGORIAS[0])
       })
     }
 
@@ -221,13 +190,13 @@ export default function App() {
   const goToCategory = (category: string, isOpen: boolean) => {
     setOpenCategory(isOpen ? null : category)
     setActiveCategory(category)
-    setSelectedBook(null)
+    setSelectedId(null)
     setQuery('')
     setPendingCategory(category)
   }
 
   const chooseBook = (book: Book) => {
-    setSelectedBook(book)
+    setSelectedId(book.id)
     setActiveCategory(book.category)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -367,20 +336,22 @@ export default function App() {
           <div className="topbar-left">
             <label className="search">
               <SearchIcon />
-              <span className="sr-only">
-                Buscar por título, autor o categoría
-              </span>
+              <span className="sr-only">Título, autor o categoría</span>
               <input
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Buscar en el catálogo"
+                placeholder="Título, autor o categoría"
                 type="search"
                 value={query}
               />
             </label>
           </div>
-          <a className="btn btn--solid btn--md about-nav-button" href="#">
+          <button
+            className="btn btn--solid btn--md about-nav-button"
+            onClick={() => setShowAbout(true)}
+            type="button"
+          >
             Sobre la biblioteca
-          </a>
+          </button>
         </header>
 
         {selectedBook ? (
@@ -388,10 +359,10 @@ export default function App() {
             <div className="detail-cover-wrap">
               <button
                 className="btn btn--outline btn--sm detail-back"
-                onClick={() => setSelectedBook(null)}
+                onClick={() => setSelectedId(null)}
                 type="button"
               >
-                Volver
+                Volver al catálogo
               </button>
               <BookCover book={selectedBook} large />
             </div>
@@ -399,7 +370,9 @@ export default function App() {
             <div className="detail-copy">
               <div>
                 <p className="eyebrow">
-                  {selectedBook.category} · {selectedBook.type}
+                  {[selectedBook.category, selectedBook.type]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </p>
                 <h1>{selectedBook.title}</h1>
                 <p className="detail-author">{selectedBook.author}</p>
@@ -407,33 +380,27 @@ export default function App() {
 
               <div className="detail-actions">
                 <dl className="metadata">
-                  <div>
-                    <dt>Editorial</dt>
-                    <dd>{selectedBook.publisher || 'Sin información'}</dd>
-                  </div>
-                  <div>
-                    <dt>Año</dt>
-                    <dd>{selectedBook.year || 'Sin información'}</dd>
-                  </div>
-                  <div>
-                    <dt>Tipo</dt>
-                    <dd>{selectedBook.type || 'Sin información'}</dd>
-                  </div>
-                  <div>
-                    <dt>ISBN / ISSN</dt>
-                    <dd>{selectedBook.isbn || 'Sin información'}</dd>
-                  </div>
+                  {[
+                    { etiqueta: 'Editorial', valor: selectedBook.publisher },
+                    { etiqueta: 'Año', valor: selectedBook.year },
+                    { etiqueta: 'Tipo', valor: selectedBook.type },
+                    datoIsbn(selectedBook),
+                  ]
+                    .filter((dato) => dato && dato.valor)
+                    .map((dato) => (
+                      <div key={dato!.etiqueta}>
+                        <dt>{dato!.etiqueta}</dt>
+                        <dd>{dato!.valor}</dd>
+                      </div>
+                    ))}
                 </dl>
 
-                <BookInquiry
+                <Disponibilidad
+                  ajustes={ajustes}
+                  book={selectedBook}
+                  estado={estado}
                   key={selectedBook.id}
-                  onSend={(email) =>
-                    setInquiries((current) => ({
-                      ...current,
-                      [selectedBook.id]: email,
-                    }))
-                  }
-                  sentTo={inquiries[selectedBook.id]}
+                  onActualizar={() => void actualizarCatalogo()}
                 />
               </div>
             </div>
@@ -480,14 +447,16 @@ export default function App() {
               })
             ) : (
               <div className="empty-state">
-                <span>Sin resultados</span>
-                <h2>No encontramos ese título.</h2>
+                <h2 className="empty-state__text">
+                  No encontramos libros para “{query.trim()}”. Revisa la
+                  ortografía o prueba con el apellido del autor.
+                </h2>
                 <button
                   className="btn btn--outline btn--md"
                   onClick={() => setQuery('')}
                   type="button"
                 >
-                  Limpiar búsqueda
+                  Ver todo el catálogo
                 </button>
               </div>
             )}
@@ -511,21 +480,30 @@ export default function App() {
             >
               <CloseIcon />
             </button>
-            <span className="modal-number">01 / Nosotros</span>
             <h2 id="about-title">Biblioteca Juan Mouat</h2>
             <p>
-              Un fondo bibliográfico especializado en arqueología,
-              antropología, arqueoastronomía, astronomía, arquitectura e
-              historia.
+              Reunimos libros y revistas de arqueología, antropología,
+              arqueoastronomía, astronomía, arquitectura, historia y
+              medioambiente. Busca en el catálogo y reserva en línea. Tienes{' '}
+              {ajustes.diasRetiro} días para retirar el libro en la biblioteca y{' '}
+              {ajustes.diasPrestamo} para devolverlo.
+            </p>
+            <p className="about-address">
+              Retiro y devolución: {ajustes.direccion}
+              {' '}
+              <EnlaceMaps enlace={ajustes.enlaceMaps} />
+            </p>
+            <p className="about-meaning">
+              Wanglen ñi Trawun: {SIGNIFICADO_NOMBRE}
             </p>
             <div className="about-stats">
               <div>
                 <strong>{books.length}</strong>
-                <span>Documentos catalogados</span>
+                <span>Libros y revistas</span>
               </div>
               <div>
                 <strong>{categories.length}</strong>
-                <span>Áreas de conocimiento</span>
+                <span>Categorías</span>
               </div>
             </div>
             <button

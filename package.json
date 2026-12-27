@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "apps:sync": "node scripts/sync-apps-script.mjs",
-    "test:apps": "node scripts/sync-apps-script.mjs --check && node --test tests/apps-script/*.test.mjs"
+    "test:apps": "node scripts/sync-apps-script.mjs --check && node --test tests/apps-script/*.test.mjs",
+    "apps:verificar": "node --test tests/apps-script/manifiestos.test.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

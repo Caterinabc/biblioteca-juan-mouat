@@ -9,3 +9,7 @@ client_secret*.json
 *.pem
 .env
 .env.*
+
+# Textos de trabajo del encargo: no van al repositorio público
+PROMPT*.md
+referencia/
